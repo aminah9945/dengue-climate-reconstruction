@@ -1,0 +1,405 @@
+% IEEE journal draft. Compile on Overleaf (pdfLaTeX + BibTeX): main.tex, refs.bib, figures/.
+% Default target: IEEE Journal of Biomedical and Health Informatics (J-BHI). Change \markboth below
+% if another IEEE journal is chosen.
+% Every number in this file is copied from committed result files of the repository
+% (results/official/, results/extensions/, results/final2024/, results/final2024_mx/,
+% report/numbers.tex, results/ALL_RESULTS.html). Nothing was re-computed for the paper.
+\documentclass[journal]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xcolor}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\title{Search Signals, Not Climate, Recover the Weekly Timing of Dengue Hidden in Annual Totals: A Two-Country Reconstruction Study with a Locked Final Test}
+
+\author{Aminah~Ali, Muhammad~Asif, and Muhammad~Arshad~Islam%
+\thanks{This work received no external funding.}%
+\thanks{The authors are with the Department of Computer Science, National University of Computer and Emerging Sciences (FAST-NUCES), Islamabad, Pakistan. Corresponding author: Aminah Ali (e-mail: i269001@isb.nu.edu.pk).}}
+
+\markboth{IEEE Journal of Biomedical and Health Informatics}%
+{Ali \MakeLowercase{\textit{et al.}}: Search Signals, Not Climate, Recover the Weekly Timing of Dengue}
+
+\maketitle
+
+\begin{abstract}
+Many dengue records survive only as annual totals, yet outbreak response depends on the weekly shape of an epidemic. We study the inverse problem of rebuilding the weekly curve of a known annual total, and ask which information about the target year improves the rebuilt shape. Starting from the Dirichlet-multinomial (DM) disaggregation model of a recent global dengue study, which gives every year of a place the same seasonal shape, we evaluate weekly local weather and the El Ni\~no index, same-year Google Trends search interest, and the base study's scaled INLA model. The setting is 300 Brazilian municipalities (2010--2023) and the 32 states of Mexico (2017--2023), and every reconstruction is scored against hidden true weekly counts. In a pre-specified analysis, climate did not meet the improvement threshold: lagged weather plus the El Ni\~no index changed the Jensen--Shannon divergence (JSD) by $+0.1\,\%$ relative to a DM with annual-size terms. Same-year search interest lowered it by $12.7\,\%$ (95\,\% interval $-17.9$ to $-8.4\,\%$ across years), with a gain in all 12 test years. The gain disappeared when another year's searches were used. Search data also improved scaled INLA ($-5.7\,\%$ and $-7.2\,\%$ in two validation designs) and reduced the mean peak-week error from 6.41 to 5.77 weeks. On a locked 2024 test year, fixed in a protocol committed before the run, the search-informed DM lowered the error by $19.0\,\%$ in Brazil and $8.0\,\%$ in Mexico. Within a year, the timing of dengue is better carried by population search behaviour than by weather.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Dengue, temporal disaggregation, Dirichlet-multinomial, Google Trends, climate, digital epidemiology, INLA, public health surveillance, Brazil, Mexico.
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+\IEEEPARstart{A}{} dengue epidemic has a shape as well as a size: a rise, a peak and a decline. Larval control, hospital-bed planning, awareness campaigns and early-warning thresholds all depend on \emph{when} cases occur, and peak timing is among the hardest targets in dengue forecasting~\cite{johansson2019}. Yet much of the world's dengue record is coarse. OpenDengue, the largest open compilation of case counts, covers 102 countries, but some countries and years exist only as annual totals~\cite{clarke2024}. When the same group built a complete monthly series for 143 countries from 1990 to 2024, it had to split known annual totals into months for country-years with no within-year data~\cite{lim2026}. In Pakistan, the setting that motivates this work, published analyses rely on annual or at best monthly totals~\cite{nasim2026,shabbir2020,naqvi2025}.
+
+Splitting a known total into sub-periods is a classical problem~\cite{chow1971,denton1971}. For dengue, the global study above frames it as predicting within-year \emph{shares} and multiplying them by the known total, with a hierarchical Dirichlet-multinomial (DM) model anchored to each place's historical seasonal pattern~\cite{lim2026}. That model, and the scaled INLA model the study selected as its final method, use no information about the target year beyond its total. Every rebuilt year of a place therefore receives essentially the same seasonal shape, so an epidemic that starts early or late is missed. In our Brazilian data, the peak week of a typical municipality moves by a median of 6.4 weeks (circular standard deviation) between years.
+
+This paper asks which year-specific information, available even when weekly case counts are not, recovers that timing. Climate is the natural candidate. Lagged temperature and rainfall are associated with dengue risk~\cite{lowe2018,lowe2021,kakarla2019}, and climate has recently entered disaggregation models for other diseases~\cite{rozoposada2026,economou2026}. A second candidate is population search behaviour. Searches for ``dengue'' track case counts closely enough to support nowcasting~\cite{chan2011,yang2017,xiao2025}, but they have not been used to rebuild past epidemic curves from totals.
+
+We make four contributions.
+\begin{enumerate}
+\item \textbf{A pre-specified test of climate for annual-to-weekly reconstruction.} On 300 Brazilian municipalities and 12 expanding-window test years, scored against hidden weekly truth, lagged local weather and the El Ni\~no index do not improve the rebuilt shape by the pre-specified margin. Long lags and the El Ni\~no index make it worse.
+\item \textbf{Same-year search interest as a reconstruction covariate.} Adding Google Trends anomalies to the DM lowers the shape error by 12.7\,\% and wins in every test year in two validation designs. A wrong-year control shows that the gain comes from the timing of the correct year, not from model capacity. The search signal also improves the base study's scaled INLA, so the gain is not specific to one model.
+\item \textbf{Two countries and a locked final test.} The same ranking holds in Mexico, with smaller gains. On 2024, a record epidemic year held out from all development and evaluated once under a protocol committed in advance, the search-informed model lowers the error by 19.0\,\% (Brazil) and 8.0\,\% (Mexico).
+\item \textbf{An open, auditable pipeline.} The pipeline includes a reproduction of the base model, automated leakage audits in every fold, and scripts that generate every table and figure from committed run outputs.
+\end{enumerate}
+
+% =====================================================================
+\section{Related Work}
+
+\subsection{Temporal disaggregation}
+Chow and Lin~\cite{chow1971} and Denton~\cite{denton1971} defined the econometric foundation: a high-frequency series is estimated from related indicators or benchmarked so that it sums exactly to observed low-frequency totals. These methods are mature in R and Python~\cite{sax2013,verajaramillo2025}. They have been extended to regularised and machine-learning regressions~\cite{jung2025} and sparse indicator selection~\cite{mosley2024}. Related ideas ungroup coarse count bins~\cite{rizzi2015} and reconcile forecasts across temporal aggregation levels~\cite{athanasopoulos2017,corani2024}. Because true high-frequency values are usually unobserved in economics, these methods are seldom judged on whether they recover the \emph{shape} of the hidden curve.
+
+\subsection{Disaggregation of disease counts}
+Stochastic Bayesian downscaling has been applied to dengue in Bangladesh, and machine-learning models were then trained on the downscaled daily series~\cite{almobin2023,almobin2025,almobin2026}. None of these studies compared the downscaled series with real daily data, so the reported accuracy measures agreement with the downscaling algorithm rather than with the epidemic. Morello \emph{et al.}~\cite{morello2026} disaggregated Brazilian monthly dengue hospitalisations to weeks by spline interpolation and validated the result against one state and one year with true weekly counts. They used no climate. Lim \emph{et al.}~\cite{lim2026} split annual dengue totals into months with a DM model and with scaled INLA~\cite{rue2009} and scored both on held-out country-months. The output is monthly and national, and no climate or other year-specific information enters the shares. Climate-aware disaggregation has appeared for mortality~\cite{economou2026,shukla2026} and for malaria in Mozambique~\cite{rozoposada2026}, building on interval-integrated splines~\cite{fajgenblat2025}. There, fine-scale climate linked to monthly counts improved monthly predictive fit, but the latent fine-scale series was never compared with fine-scale truth.
+
+\subsection{Climate and the timing of dengue}
+Distributed lag models~\cite{gasparrini2010} show delayed and non-linear effects of rainfall, drought and temperature on dengue risk, with lags of weeks to months~\cite{lowe2018,lowe2021,fletcher2025,kakarla2019}, a thermal optimum near 28\,$^\circ$C~\cite{childs2025}, and effects that differ between cities~\cite{lorenz2025}. Globally, every calendar month is the peak month somewhere, and peak timing shifts together within clusters of countries~\cite{joshi2026}. In Brazil, seasonal temperature synchronises epidemic timing~\cite{rezende2026,gabrick2026}, and state-level InfoDengue series share a robust annual timing mode whose phase predicts onset~\cite{malheiros2026}. Epidemics travel as a seasonal wave~\cite{churakov2019} and have regional onset months~\cite{gouveia2025}. Municipalities also differ in whether transmission is persistent, epidemic or episodic~\cite{dealmeida2022}, and thermal anomalies have pushed dengue into new areas~\cite{barcellos2024}. Previous-year epidemiology and the El Ni\~no--Southern Oscillation are among the strongest predictors of the peak week~\cite{araujo2025episcanner}. Predictive evidence is mixed. Climate improves forecasts in some cities but not others~\cite{dasilva2025,chen2025,chen2026}. No single model excelled in the 2024 Brazilian forecasting sprint~\cite{araujo2026sprint}, and a nationwide municipal study found that a history-only model had the lowest error~\cite{tang2026}. Incidence-based regressions can also fail to recover true weather effects~\cite{gemo2026}, which argues for framing climate as a predictive rather than a causal question.
+
+\subsection{Search data in disease surveillance}
+Search-query volumes were first used to track influenza~\cite{ginsberg2009}, with well-documented failures when search behaviour drifts~\cite{lazer2014}. For dengue, linear models of search volumes tracked national case counts in five countries~\cite{chan2011}. Autoregression with Google search data improved tracking in Mexico, Brazil and three Asian settings~\cite{yang2017}. Google Trends improved weekly state-level nowcasts of underreported cases in Brazil~\cite{xiao2025}. All of this work targets the \emph{present} or the near future, with case counts as the main input. We are not aware of any study that uses search data to rebuild the within-year shape of a \emph{past} year whose total is known.
+
+\subsection{Gap}
+Table~\ref{tab:gap} summarises the closest work. Within the reviewed literature, no study (i) rebuilds the \emph{weekly} curve of a vector-borne disease from an \emph{annual} total, (ii) conditions it on information specific to the target year, (iii) preserves the known total exactly, and (iv) scores the result against hidden weekly truth across many places and years.
+
+\begin{table*}[t]
+\centering
+\caption{Closest prior work and the present study.}
+\label{tab:gap}
+\footnotesize
+\begin{tabular}{@{}l l l l l l@{}}
+\toprule
+Study & Domain & Resolution & Year-specific information & Exact totals & Scored on hidden fine-scale truth \\
+\midrule
+Chow--Lin, Denton~\cite{chow1971,denton1971,sax2013} & Economic series & Annual $\to$ quarterly/monthly & Indicator series & Yes & Rarely \\
+SBD downscaling~\cite{almobin2023,almobin2025} & Dengue, Bangladesh & Monthly $\to$ daily & None & Yes & No (synthetic targets) \\
+Morello \emph{et al.}~\cite{morello2026} & Dengue, Brazil & Monthly $\to$ weekly & None & Yes & One state, one year \\
+Lim \emph{et al.}~\cite{lim2026} & Dengue, 143 countries & Annual $\to$ monthly & None & Yes & Yes (country-months) \\
+Rozo Posada \emph{et al.}~\cite{rozoposada2026} & Malaria, Mozambique & Monthly $\to$ daily (latent) & Daily climate (DLNM) & In likelihood & No (monthly fit only) \\
+Search nowcasting~\cite{chan2011,yang2017,xiao2025} & Dengue & Weekly/monthly, real time & Search volumes & -- & Present, not past \\
+\midrule
+\textbf{This study} & \textbf{Dengue, Brazil + Mexico} & \textbf{Annual $\to$ weekly} & \textbf{Weather, ENSO, search} & \textbf{Yes} & \textbf{Yes, 12--14 years, locked test} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+% =====================================================================
+\section{Problem Formulation}
+Let $y_{mt} = (y_{mt1},\dots,y_{mtS_t})$ be the weekly notified dengue cases of place $m$ in epidemiological year $t$, with $S_t \in \{52,53\}$ weeks, and let $N_{mt}=\sum_s y_{mts}$ be the annual total. In a reconstruction task, $N_{mt}$ is known but $y_{mt}$ is hidden. A model outputs weekly shares $\hat\pi_{mt} \in \Delta^{S_t-1}$ using only $N_{mt}$, information from training years, and covariates of year $t$ that do not contain its weekly case counts. Integer counts are obtained by largest-remainder allocation of $N_{mt}\hat\pi_{mt}$, so they sum to $N_{mt}$ exactly.
+
+The primary metric is the Jensen--Shannon divergence~\cite{lin1991} between true and rebuilt shares $p=y_{mt}/N_{mt}$ and $q=\hat\pi_{mt}$:
+\begin{equation}
+\mathrm{JSD}(p,q)=\tfrac12\mathrm{KL}(p\,\|\,u)+\tfrac12\mathrm{KL}(q\,\|\,u),\quad u=\tfrac12(p+q),
+\end{equation}
+with base-2 logarithms, so $\mathrm{JSD}\in[0,1]$. Even a perfect model of the expected curve has a positive JSD because of multinomial sampling. We estimate this noise floor by resampling the true shares at the same total; its mean is 0.0152 in Brazil and about 0.010 in Mexico. Secondary metrics are the circular peak-week error, the onset error (week in which 10\,\% of the annual cases is reached), the earth mover's distance in weeks, and, for probabilistic models, 80\,\% interval coverage and the continuous ranked probability score.
+
+% =====================================================================
+\section{Methods}
+
+\subsection{Base model: hierarchical Dirichlet-multinomial (B4)}
+Following Lim \emph{et al.}~\cite{lim2026}, at weekly and municipal resolution, the shares are a softmax of week-specific logits:
+\begin{align}
+\eta_{mts} &= h_{ms} + g_s + r_{R(m)s} + c_{ms}, \\
+\pi_{mt} &= \operatorname{softmax}_{s\le S_t}(\eta_{mts}), \qquad
+y_{mt}\sim \mathrm{DM}\!\left(N_{mt},\, \phi_{R(m)}\pi_{mt}\right),
+\end{align}
+where $h_{ms}$ is the log historical share of week $s$ over the fold's training years (an offset), $g$, $r$ and $c$ are national, regional and local week deviations with a circular random-walk smoothness penalty, $R(m)$ is the macro-region, and $\phi_R$ is a regional concentration. The base model's year effect cancels in the softmax and is omitted. Gaussian penalties play the role of the original priors, and the penalised likelihood is maximised by L-BFGS with automatic-differentiation gradients. We first re-implemented the original model and re-ran it with NUTS~\cite{hoffman2014} on the base study's own cross-validation data (3,648 country-months). It reproduced the published interpolation error (MAE 13.34 vs.\ 13.4; 80\,\% coverage 0.948 vs.\ 0.95). It also confirmed that every held-out year of a country receives an identical shape (differences below $10^{-16}$).
+
+\subsection{Annual-size terms (B4s)}
+Large epidemics tend to peak more sharply than small ones. Because $N_{mt}$ is known, it may legitimately shape the curve. B4s adds
+\begin{equation}
+\sum_{k}\left(\gamma_k+\gamma_{R(m)k}\right) Z_{mtsk},
+\end{equation}
+where $Z$ contains the centred $\log(1+N_{mt})$, the previous year's centred log total and a missing-previous-year indicator, each multiplied by four seasonal harmonics ($\sin$, $\cos$ of one and two cycles per year). B4s is the comparator for every new model.
+
+\subsection{Climate model (M1)}
+M1 adds $\sum_f(\theta_f+\delta_{R(m)f})X_{mtsf}$, where $X$ holds weekly anomalies of temperature, precipitation and relative humidity (NASA POWER at the municipal seat~\cite{nasapower,sparks2018}). Anomalies are taken against an in-fold harmonic climatology and averaged over five lag blocks (0--3, 4--7, 8--11, 12--15, 16--20 weeks), giving 15 local features. Five lag blocks of the Oceanic Ni\~no Index (ONI)~\cite{noaaoni} bring the total to 20 features. Variants: M1-noONI (local weather only), M1-short (lags 0--3 only), and M2, a gradient-boosted softmax over weeks~\cite{chen2016xgb} with the same features. Shuffle controls refit M1 on weather permuted between years (M1-shufTT) or give the trained M1 another year's weather at test time (M1-shufTest).
+
+\subsection{Same-year timing signals}
+For each state and year we use the weekly Google Trends interest for the term ``dengue''~\cite{googletrends}. The series is smoothed with a three-week moving average within the year and converted to log-shares $\ell_{t}(w)=\log(\tilde s_t(w)+\epsilon)$ with $\epsilon=10^{-3}$. Its anomaly is the departure from the training-year mean, $a_t(w)=\ell_t(w)-\bar\ell(w)$. Searches follow cases by about one week, so the features for week $w$ are $a_t(w+L)$ for $L=0,\dots,3$, clipped within the year and standardised on training rows. Model S2 is B4s plus this block. Series with fewer than 20 index points in a year carry a zero anomaly. Google returns weekly values only for windows of up to about four years, so the series were downloaded in overlapping four-year windows, one window per state-year, and rescaled values from different windows are never mixed. States with no data use the national series.
+
+We report three further timing models. T1 shifts the B4s seasonal shape by the integer lag ($\pm10$ weeks) that best aligns the state's same-year curve with its training mean; it tests whether a single timing offset is enough. S1 adds anomalies of the same-year curve of the \emph{other} places of the state (Brazil) or region (Mexico), with the target left out, and S3 adds S1 and S2 together. S1 and S3 require same-year weekly counts from neighbours, which a truly missing year does not have. We report them only as \emph{upper bounds}. S2C adds the climate block to S2.
+
+\subsection{Scaled INLA}
+The base study's final model is a negative-binomial latent Gaussian model fitted with INLA~\cite{rue2009}. It has an AR(1) process in time per place, cyclic random walks over weeks at national, regional and local level, a place-level AR(1) year effect, and an i.i.d.\ place effect. The held-out year is predicted and then rescaled to $N_{mt}$. We map country to municipality and month to epidemiological week. Memory forced two computational changes: we dropped some sum-to-zero constraints and fitted five region-stratified batches of 60 municipalities. On a test fold these changes moved the predicted shapes by a mean JSD of $4\times10^{-5}$. Variants add the 15 or 20 climate features, the S2 search block, or both.
+
+\subsection{Leakage control}
+Everything learned from data uses only the fold's training years, plus 2009 weather, which contains no case data. This covers offsets, centring constants, climatologies, ONI scaling and search climatologies. An automated audit in every fold recomputes all features after replacing every non-training year with random numbers and checks that no training-side quantity changes. Every fold of every run passed.
+
+% =====================================================================
+\section{Experimental Setup}
+
+\subsection{Data}
+\emph{Brazil.} We use weekly notified dengue cases from InfoDengue~\cite{codeco2018,ganem2024} for 300 municipalities in all 27 states, 2010--2023. Municipalities were ranked by total cases, with at least 45 per macro-region. Annual totals agree with an independent SINAN-derived dataset~\cite{cox2024} (log-scale correlation 0.99). A municipality-year is scored if $N_{mt}\ge 100$ and used for training if $N_{mt}\ge 20$. Weather comes from NASA POWER; CHIRPS rainfall~\cite{funk2015} is a robustness check. Google Trends was downloaded for Brazil and each state as a frozen snapshot of 140 files.
+\emph{Mexico.} Weekly cases by state come from OpenDengue V1.3.1~\cite{clarke2024}. We checked them against the official case-level open data of the Direcci\'on General de Epidemiolog\'ia~\cite{dgemx} for 2020--2022: annual totals agreed within 3\,\% and weekly correlations were $\ge0.98$. Gaps were filled from the same source with the same case definition. A consistent case definition limits the usable span to 2017--2023. The 32 states take the place of municipalities, and 184 state-years are scored. Weather was taken at each state capital.
+
+\subsection{Validation designs}
+\emph{Design A} (primary, Brazil): expanding window, train on 2010 to $T-1$, test $T=2012,\dots,2023$ (12 folds, 3,194 scored municipality-years). \emph{Design B}: learning curve with fixed test years 2019, 2021 and 2023, each trained on the $k$ preceding years. \emph{Design C}: leave one year out (Brazil 14 folds, 3,723 rows; Mexico 7 folds, the only design possible with seven years). All models share folds, places and scored rows.
+
+\subsection{Locked final test}
+The year 2024 was locked in code throughout development and never loaded. After the final models had been chosen, protocols listing the contrasts, their expected signs and the decision rule were committed to the repository (one for Brazil, one for Mexico). Each country's 2024 fold was then run once: training on all earlier years, testing on 2024 (300 municipality-years in Brazil, 30 state-years in Mexico).
+
+\subsection{Confirmatory and exploratory analyses}
+The climate study (hypotheses H1--H4 below, design A, Brazil) followed an analysis plan fixed before any official run. One amendment was recorded before the runs: NASA POWER became the primary weather source because ERA5-Land could not be obtained for at least 95\,\% of municipality-days, a fallback the plan had already specified.
+\begin{itemize}
+\item H1: M1 lowers mean JSD relative to B4s by at least 5\,\%, with both intervals below zero.
+\item H2: long lags help (M1 better than M1-short).
+\item H3: climate helps more in the South and Southeast than in the North.
+\item H4: error falls with more training years (descriptive).
+\end{itemize}
+The search, timing, INLA and Mexico analyses were designed \emph{after} the climate results were known and are exploratory. The locked 2024 tests are their out-of-sample confirmation.
+
+\subsection{Statistical analysis}
+Differences are paired on identical rows and reported as the relative change in mean JSD (negative is better). The 95\,\% intervals come from 2,000 bootstrap replicates~\cite{efron1993}, resampling either places or test years. A difference is called \emph{clear} only if both intervals exclude zero. For H1--H3 the $p$-value is the larger of the two bootstrap $p$-values, with Holm adjustment~\cite{holm1979}. The 2024 tests have one year, so only the place bootstrap applies.
+
+% =====================================================================
+\section{Results}
+
+\subsection{Climate does not improve reconstruction (confirmatory)}
+Table~\ref{tab:hyp} gives the pre-specified decisions. Adding weather and ONI left the error unchanged (M1 vs.\ B4s: $+0.1\,\%$; M1 better in 5 of 12 years), so H1 is not supported. Local weather alone gave $-1.3\,\%$, with the municipality interval below zero but not the year interval. Adding ONI made the model worse by 1.4\,\%. Long lags hurt (H2 fails in the wrong direction). The regional contrast pointed the expected way but its year interval included zero (H3). The model does use the weather: the wrong year's weather at test time costs 3.8\,\%, with both intervals above zero. The gain is small, however, and changes sign between years. Results were unchanged with CHIRPS rainfall ($+0.2\,\%$), without the COVID-affected year 2020 ($+0.6\,\%$), and in design C ($-1.8\,\%$, not clear). A richer, separately pre-registered rain specification (wet and dry anomalies, lags to 26 weeks) did not help either ($+0.6$ to $+1.9\,\%$ vs.\ M1). The most useful baseline component was the annual size: B4s improved on B4 by 5.3\,\%, and by 12.9\,\% in epidemic years.
+
+\begin{table}[t]
+\centering
+\caption{Pre-specified climate hypotheses, Brazil, design A (300 municipalities, 2012--2023). Differences in mean JSD.}
+\label{tab:hyp}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l l r l l@{}}
+\toprule
+& Contrast & Rel. & 95\,\% CI, years ($\times10^{3}$) & Decision \\
+\midrule
+H1 & M1 $-$ B4s & $+0.1\,\%$ & $[-3.70, +3.96]$ & Not supported \\
+H2 & M1 $-$ M1-short & $+2.1\,\%$ & $[-1.72, +6.75]$ & Not supported \\
+H3 & Gain S+SE $-$ N & -- & $[-4.20, +13.18]$ & Not supported \\
+H4 & Learning curve & -- & -- & Error falls for $k\ge3$ \\
+\midrule
+& M1-noONI $-$ B4s & $-1.3\,\%$ & $[-7.86, +4.59]$ & Not clear \\
+& M1-shufTest $-$ M1 & $+3.8\,\%$ & $[+1.66, +7.88]$ & Clearly worse \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Same-year search interest recovers timing}
+Table~\ref{tab:main} and Fig.~\ref{fig:models} compare all models. S2 (B4s + search) reaches a mean JSD of 0.1039 in design A, 12.7\,\% below B4s. The municipality interval is $[-13.9,-11.6]\,\%$ and the year interval $[-17.9,-8.4]\,\%$. S2 is better in all 12 test years (Fig.~\ref{fig:years}) and has the lower error in 72\,\% of the 3,194 municipality-years. Design C gives the same gain ($-12.8\,\%$, 14 of 14 years). The pure timing shift T1 already helps ($-7.9\,\%$). The search block, which can also change the curve's shape, roughly doubles that gain. In practical units (Fig.~\ref{fig:ecdf}), the mean peak-week error falls from 6.41 to 5.77 weeks and the onset error from 2.99 to 2.57 weeks. The share of municipality-years with the peak placed within two weeks rises from 29\,\% to 38\,\%. Only the state-curve upper bound S1 is lower (0.0971).
+
+\begin{table*}[t]
+\centering
+\caption{Mean JSD (lower is better) of the main models in Brazil. Design A: expanding window, 12 test years, 3,194 municipality-years; design C: leave one year out, 14 folds. ``vs B4s'': relative change in mean JSD. Peak error in weeks (design A). Design-C values of the INLA rows come from a separate INLA run on the same folds and municipalities.}
+\label{tab:main}
+\footnotesize
+\begin{tabular}{@{}l l r r r r r@{}}
+\toprule
+Model & Description & JSD (A) & 95\,\% CI, municipalities & vs B4s (A) & Peak err. & JSD (C) \\
+\midrule
+B0 & Uniform weeks & 0.1861 & [0.1797, 0.1926] & $+56.4\,\%$ & 11.74 & 0.1888 \\
+B1 & Seasonal profile & 0.1282 & [0.1230, 0.1337] & $+7.7\,\%$ & 6.27 & 0.1197 \\
+B4 & Base DM~\cite{lim2026} & 0.1256 & [0.1204, 0.1310] & $+5.6\,\%$ & 6.22 & 0.1191 \\
+B4s & DM + annual size (comparator) & 0.1190 & [0.1137, 0.1247] & -- & 6.41 & 0.1110 \\
+\midrule
+M1 & B4s + weather + ONI & 0.1191 & [0.1138, 0.1247] & $+0.1\,\%$ & 6.26 & 0.1090 \\
+M1-noONI & B4s + local weather & 0.1175 & [0.1121, 0.1232] & $-1.3\,\%$ & 6.25 & 0.1077 \\
+M2 & Boosted softmax (weather) & 0.1267 & [0.1216, 0.1321] & $+6.5\,\%$ & 6.21 & 0.1182 \\
+\midrule
+INLA & Scaled INLA (base study's final) & 0.1126 & [0.1084, 0.1171] & $-5.3\,\%$ & 5.74 & 0.1074 \\
+INLA+W & Scaled INLA + local weather & 0.1110 & [0.1068, 0.1154] & $-6.7\,\%$ & 5.68 & -- \\
+INLA+T & Scaled INLA + search & 0.1062 & [0.1019, 0.1106] & $-10.8\,\%$ & 5.58 & 0.0997 \\
+INLA+T+W & Scaled INLA + search + weather & 0.1054 & [0.1010, 0.1098] & $-11.4\,\%$ & 5.46 & 0.0994 \\
+\midrule
+T1 & B4s, shape shifted & 0.1096 & [0.1039, 0.1155] & $-7.9\,\%$ & 5.70 & 0.1041 \\
+\textbf{S2} & \textbf{B4s + search (proposed)} & \textbf{0.1039} & [0.0985, 0.1096] & $\mathbf{-12.7\,\%}$ & 5.77 & \textbf{0.0968} \\
+S2C-noONI & S2 + local weather & 0.1056 & [0.1003, 0.1113] & $-11.2\,\%$ & 5.80 & 0.0968 \\
+\midrule
+S1$^\dagger$ & B4s + same-year state curve & 0.0971 & [0.0920, 0.1026] & $-18.4\,\%$ & 5.43 & 0.0871 \\
+S3$^\dagger$ & S1 + search & 0.0963 & [0.0912, 0.1018] & $-19.1\,\%$ & 5.41 & 0.0868 \\
+\bottomrule
+\end{tabular}\\[2pt]
+\raggedright\footnotesize $^\dagger$Upper bound: requires same-year weekly counts of other municipalities, unavailable when a year is truly missing. Noise floor: 0.0152.
+\end{table*}
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig1_model_comparison.pdf}
+\caption{Mean JSD of every model in design A with 95\,\% municipality bootstrap intervals. Dashed line: B4s.}
+\label{fig:models}
+\end{figure}
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig2_jsd_by_year.pdf}
+\caption{Mean JSD by test year, design A. The training window grows with the test year.}
+\label{fig:years}
+\end{figure}
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.8\textwidth]{fig5_peak_onset_ecdf.pdf}
+\caption{Cumulative distribution of peak-week (left) and onset-week (right) errors in design A. Curves higher and further left are better.}
+\label{fig:ecdf}
+\end{figure*}
+
+\subsection{Search data also improve the base study's final model}
+Scaled INLA is 5.3\,\% better than B4s in design A, but the year interval includes zero. Adding the same search block lowers INLA's error by a further 5.7\,\% in design A and 7.2\,\% in design C. It is better in all 12 and all 14 test years, and it also lowers the count error and CRPS (design C: CRPS 27.6 to 25.3). Weather on top of INLA + search changes the error by less than 1\,\%. With search data the choice of model matters little: INLA + search is 2.2\,\% (A) and 3.0\,\% (C) above S2, and neither difference is clear across years. INLA has slightly better peak-week errors and better-calibrated intervals (80\,\% coverage 0.80).
+
+\subsection{Learning curve}
+In design B, search data lower the error at every training length from two years on (Fig.~\ref{fig:lc}): by 12.0\,\% with two training years and by 12.0--22.7\,\% for $k=2$--9. All municipality intervals are below zero. Weather is harmful with two training years ($+11.3\,\%$) and helps by about 3\,\% only from $k\ge4$. With a single training year the search model reduces exactly to B4s, because anomalies relative to one year are all zero. The search signal therefore needs only two years of history, which matters for countries with short weekly records.
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.85\textwidth]{fig10_learning_curve_trends.pdf}
+\caption{Learning curve with search data (design B). Left: mean JSD by number of training years $k$. Right: change in mean JSD of S2 vs.\ B4s with 95\,\% municipality intervals; fewer test years remain right of the dotted line.}
+\label{fig:lc}
+\end{figure*}
+
+\subsection{Ablation study}
+Table~\ref{tab:abl} and Fig.~\ref{fig:abl} isolate one component per row. Three results stand out. First, the \emph{wrong-year controls}: refitting S2 with another year's searches gives 0.1185, the level of B4s (0.1190), so the gain comes from the timing of the correct year and not from the extra parameters. Second, \emph{weather adds nothing once search is present} ($+1.7\,\%$), and ONI on top is clearly worse. Third, the state curve entered as features beats a pure shift (S1 vs.\ T1, $-11.4\,\%$), so the same-year signal carries shape as well as an offset. A state curve built from only 25\,\% of towns keeps most of the S1 gain ($+2.6\,\%$).
+
+\begin{table}[t]
+\centering
+\caption{Ablation, Brazil, design A. Change in mean JSD when one component is added or altered. Verdict ``clear'' requires both bootstrap intervals to exclude zero.}
+\label{tab:abl}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}l r r l@{}}
+\toprule
+Component (models) & Change & Years & Verdict \\
+\midrule
+Annual size (B4s vs B4) & $-5.3\,\%$ & 10/12 & not clear \\
+Local weather (M1-noONI vs B4s) & $-1.3\,\%$ & 6/12 & not clear \\
+ONI on weather (M1 vs M1-noONI) & $+1.4\,\%$ & 5/12 & not clear \\
+Long lags (M1 vs M1-short) & $+2.1\,\%$ & 3/12 & not clear \\
+Boosted learner (M2 vs B4s) & $+6.5\,\%$ & 2/12 & not clear \\
+\midrule
+Shift-only timing (T1 vs B4s) & $-7.9\,\%$ & 11/12 & clearly better \\
+Search block (S2 vs B4s) & $-12.7\,\%$ & 12/12 & clearly better \\
+Weather on search (S2C-noONI vs S2) & $+1.7\,\%$ & 4/12 & not clear \\
+ONI on search + weather & $+1.6\,\%$ & 2/12 & clearly worse \\
+Search in INLA (INLA+T vs INLA) & $-5.7\,\%$ & 12/12 & clearly better \\
+\midrule
+State curve as features vs shift (S1 vs T1) & $-11.4\,\%$ & 12/12 & clearly better \\
+State curve from 25\,\% of towns & $+2.6\,\%$ & 1/12 & clearly worse \\
+\midrule
+Wrong-year search, refitted (S2-wy vs S2) & $+14.1\,\%$ & 1/12 & clearly worse \\
+Wrong-year state curve (S1-wy vs S1) & $+22.1\,\%$ & 0/12 & clearly worse \\
+Wrong-year signals at test only & $+37.2\,\%$ & 0/12 & clearly worse \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig4_ablation.pdf}
+\caption{Ablation forest plot: relative change in mean JSD when each component is added, with 95\,\% municipality (dark) and year (grey) bootstrap intervals.}
+\label{fig:abl}
+\end{figure}
+
+\subsection{Mexico}
+With seven years and 32 states, Mexico gives the same ranking with smaller gains (design C, Table~\ref{tab:mx}). S2 is 3.1\,\% better than B4s (6 of 7 years, clear). Search lowers scaled INLA's error by 6.9\,\% (7 of 7 years, clear). Weather does not help the DM ($+2.3\,\%$), and ONI again hurts. Plain scaled INLA is slightly worse than B4s here ($+6.5\,\%$, not clear). S2 and INLA + search + weather tie (0.0815). Unlike in Brazil, T1 hurts ($+10.3\,\%$). A region's timing is a poor guide to the timing of one large state, and states that mix several local epidemics blur the search signal.
+
+\begin{table}[t]
+\centering
+\caption{Mexico, design C (7 folds, 184 state-years): mean JSD and change vs.\ B4s.}
+\label{tab:mx}
+\footnotesize
+\begin{tabular}{@{}l r r r@{}}
+\toprule
+Model & JSD & vs B4s & Years better \\
+\midrule
+B1 seasonal profile & 0.1030 & $+22.3\,\%$ & -- \\
+B4s & 0.0842 & -- & -- \\
+M1-noONI & 0.0861 & $+2.3\,\%$ & 2/7 \\
+M1 & 0.0871 & $+3.5\,\%$ & 2/7 \\
+T1 & 0.0929 & $+10.3\,\%$ & 1/7 \\
+INLA (scaled) & 0.0896 & $+6.5\,\%$ & 3/7 \\
+INLA + search & 0.0834 & $-1.0\,\%$ & -- \\
+INLA + search + weather & 0.0815 & $-3.2\,\%$ & -- \\
+\textbf{S2 (search)} & \textbf{0.0815} & $\mathbf{-3.1\,\%}$ & 6/7 \\
+S3$^\dagger$ (regional curve + search) & 0.0775 & $-7.9\,\%$ & 6/7 \\
+\bottomrule
+\end{tabular}\\[2pt]
+\raggedright\footnotesize $^\dagger$Upper bound. INLA rows: relative changes computed from the means.
+\end{table}
+
+\subsection{Locked 2024 test}
+2024 was a record epidemic year: the study municipalities notified 6.77 million cases, 3.5 times the 2023 total. Before the run, the 2024 case data were checked against Ministry of Health probable cases (weekly correlation 0.98). The new 2024 search window repeats the 2023 values of the earlier window almost exactly (median correlation 0.994). Table~\ref{tab:2024} gives the claims fixed before the run.
+\begin{itemize}
+\item \emph{Brazil.} Seven of eight claims were confirmed. S2 lowered the error by 19.0\,\%, and search lowered scaled INLA's error by 14.9\,\% (better in 87\,\% of municipalities). Weather added nothing on top of search. The one failed claim is that ONI makes the climate model worse: in 2024 it made no difference. As the pre-specified sign check for H1, M1 was 2.4\,\% better than B4s; H1 was already decided on 2010--2023, so this does not change it.
+\item \emph{Mexico.} Both search claims were confirmed (S2 $-8.0\,\%$, INLA $-8.8\,\%$). With only 30 state-years, the neighbour-curve bounds, the shift model and the wrong-year control pointed the expected way but had intervals that included zero.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\caption{Locked 2024 test (one fold, train on all earlier years). Change in mean JSD with 95\,\% place-bootstrap interval. Claims and signs fixed in a protocol committed before the run.}
+\label{tab:2024}
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}l r l l@{}}
+\toprule
+Contrast & Change & 95\,\% CI & Result \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Brazil, 300 municipality-years}} \\
+S2 vs B4s & $-19.0\,\%$ & $[-23.9, -14.2]$ & confirmed \\
+INLA+T vs INLA & $-14.9\,\%$ & $[-16.6, -13.3]$ & confirmed \\
+S2C-noONI vs S2 (no gain) & $+1.0\,\%$ & $[-0.4, +2.3]$ & confirmed \\
+M1 vs M1-noONI (ONI hurts) & $-0.2\,\%$ & $[-1.5, +1.2]$ & not confirmed \\
+B4s vs B4 & $-21.3\,\%$ & $[-25.7, -16.7]$ & confirmed \\
+T1 vs B4s & $-11.9\,\%$ & $[-15.6, -7.9]$ & confirmed \\
+S2-wy vs S2 (control) & $+23.6\,\%$ & $[+17.8, +29.8]$ & confirmed \\
+S1$^\dagger$ vs B4s & $-24.5\,\%$ & $[-29.1, -20.1]$ & confirmed \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Mexico, 30 state-years}} \\
+S2 vs B4s & $-8.0\,\%$ & $[-14.3, -3.3]$ & confirmed \\
+INLA+T vs INLA & $-8.8\,\%$ & $[-12.7, -5.3]$ & confirmed \\
+S1$^\dagger$ vs B4s & $-2.5\,\%$ & $[-15.7, +8.9]$ & not confirmed \\
+S3$^\dagger$ vs B4s & $-10.3\,\%$ & $[-24.2, +2.1]$ & not confirmed \\
+T1 vs B4s & $-7.1\,\%$ & $[-25.3, +14.4]$ & not confirmed \\
+S3C vs S3 (weather hurts) & $+36.6\,\%$ & $[+24.5, +49.9]$ & confirmed \\
+S2-wy vs S2 (control) & $+4.9\,\%$ & $[-0.9, +11.3]$ & not confirmed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =====================================================================
+\section{Discussion}
+
+\subsection{Why search data beat climate}
+Weather and ENSO describe conditions that favour transmission, and their \emph{average} effect on the season is already encoded in the seasonal offsets. Whether those conditions turn into an early, late, sharp or flat epidemic also depends on immunity, serotype turnover, mobility and reporting~\cite{umair2026,araujo2025episcanner}, which weather does not observe. Searches for ``dengue'' respond to the epidemic itself: people search when they, their family or their neighbours fall ill, and when the epidemic is in the news. The search curve of a year is therefore a noisy, case-free proxy for that year's epidemic curve. The wrong-year controls support this reading. The same model fed another year's searches drops exactly to the seasonal baseline. These results do not show that climate is irrelevant to dengue. They show that, once the annual total and the seasonal pattern are known, a year's own weather adds little information about the within-year timing of notified cases. This matches mixed evidence from forecasting~\cite{dasilva2025,tang2026,araujo2026sprint} and cautions against reusing climate-disaggregated series to estimate climate effects~\cite{gemo2026,almobin2025}.
+
+\subsection{Failure cases}
+The search gain is uneven (Fig.~\ref{fig:states}). It is largest in the South and Southeast and smallest in the North (about 2\,\%). S2 is worse than B4s in four of 27 states (Piau\'i, Amap\'a, Acre, Roraima), mostly states with very few searches before 2013. There the series is mostly zeros with isolated spikes, and the national series replaces empty windows. The gain also grows with epidemic size: in small years the search signal is weak. A characteristic failure is a late-December search spike, the start of the next season, which pulls the rebuilt curve towards the end of the year (Fig.~\ref{fig:ex}). Timing is improved, not solved: the mean peak-week error is still 5.8 weeks.
+
+\begin{figure}[t]
+\centering\includegraphics[width=\columnwidth]{fig7_gain_by_state.pdf}
+\caption{Change in mean JSD of S2 vs.\ B4s by state (design A), ordered by gain. Blue: states with few searches before 2013.}
+\label{fig:states}
+\end{figure}
+
+\begin{figure*}[t]
+\centering\includegraphics[width=0.85\textwidth]{fig9_examples.pdf}
+\caption{True weekly shares (grey) and rebuilt curves for four municipality-years selected by rule: largest gain, median case, largest loss, and largest gain in a low-search state.}
+\label{fig:ex}
+\end{figure*}
+
+\subsection{Implications}
+For users of reconstructed dengue series, such as gap-filled global databases~\cite{lim2026} or disaggregated national datasets~\cite{morello2026}, a same-year search covariate is a cheap and widely available improvement over a fixed seasonal shape. It works in two model families, needs only two years of weekly history, and Google Trends has offered weekly data since 2004. For settings such as Pakistan, where weekly district records are scarce~\cite{nasim2026,umair2026}, the trained models will not transfer: the seasons, vectors and reporting systems differ. What may transfer is the method, namely share-based reconstruction with exact totals, a same-year search covariate, and evaluation against hidden weekly truth. Using it there requires weekly data for at least some districts and years, so that the reconstruction can itself be validated.
+
+\subsection{Limitations}
+(i) The search, timing, INLA and Mexico analyses were designed after the climate results were known. They are exploratory, and the 2024 tests, each one year long, are their only out-of-sample confirmation. (ii) Google Trends values are sampled and rescaled per query window. A later download can differ slightly, so we froze and released the exact snapshot. Search behaviour can drift with media attention~\cite{lazer2014}. (iii) Search data are sparse in small or low-connectivity regions, which bounds where the method applies. (iv) Notified cases are not infections, and 2020 carries COVID-era reporting effects (excluding it changed no conclusion). (v) In Mexico, the year-end open-data snapshots truncate the last one to three weeks of several years, units are whole states, and weather is taken at the capital. (vi) Scaled INLA was fitted in batches with fewer constraints than the original for memory reasons; the effect on shapes was negligible on a test fold. (vii) The upper-bound models need neighbours' same-year counts and are not usable for fully missing years.
+
+% =====================================================================
+\section{Conclusion}
+We tested which information about a target year helps rebuild its weekly dengue curve from a known annual total, scoring every reconstruction against hidden truth in two countries. In a pre-specified analysis, local weather and the El Ni\~no index did not improve on a seasonal Dirichlet-multinomial with annual-size terms. Same-year search interest did, by 12.7\,\% in Brazil. It improved in every test year and in both model families, and in the locked 2024 test it improved by 19.0\,\% in Brazil and 8.0\,\% in Mexico. Future work should test other digital and syndromic signals and settings with short weekly records, and quantify how much of the remaining timing error is irreducible.
+
+\section*{Data and Code Availability}
+The code, the frozen Google Trends snapshots, the final-test protocols and all run outputs are publicly available at \url{https://github.com/aminah9945/dengue-climate-reconstruction}. The case data are public (InfoDengue, OpenDengue, and the open data of the Direcci\'on General de Epidemiolog\'ia of Mexico), as are NASA POWER, CHIRPS and the Oceanic Ni\~no Index. Every table and figure in this paper is generated by scripts from committed result files. The study used only public, aggregated surveillance data with no personal identifiers, so ethics approval was not required.
+
+\section*{Acknowledgment}
+Aminah Ali thanks her supervisors, Dr.\ Muhammad Asif and Dr.\ Muhammad Arshad Islam, for their guidance and support throughout this work, and her family for their constant encouragement. The authors also thank the NASA Langley Research Center POWER Project, the InfoDengue and OpenDengue teams, and the Direcci\'on General de Epidemiolog\'ia of Mexico for making their data openly available.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
