@@ -15,17 +15,25 @@
 \usepackage{xcolor}
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \graphicspath{{figures/}}
+% Float placement: allow more and larger floats per page
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{2}
 
 \begin{document}
 
-\title{Search Signals, Not Climate, Recover the Weekly Timing of Dengue Hidden in Annual Totals: A Two-Country Reconstruction Study with a Locked Final Test}
+\title{Climate-Informed and Search-Informed Temporal Disaggregation of Annual Dengue Counts: Evidence from Brazil and Mexico}
 
 \author{Aminah~Ali, Muhammad~Asif, and Muhammad~Arshad~Islam%
 \thanks{This work received no external funding.}%
 \thanks{The authors are with the Department of Computer Science, National University of Computer and Emerging Sciences (FAST-NUCES), Islamabad, Pakistan. Corresponding author: Aminah Ali (e-mail: i269001@isb.nu.edu.pk).}}
 
 \markboth{IEEE Journal of Biomedical and Health Informatics}%
-{Ali \MakeLowercase{\textit{et al.}}: Search Signals, Not Climate, Recover the Weekly Timing of Dengue}
+{Ali \MakeLowercase{\textit{et al.}}: Climate- and Search-Informed Temporal Disaggregation of Annual Dengue Counts}
 
 \maketitle
 
@@ -93,8 +101,14 @@ Search nowcasting~\cite{chan2011,yang2017,xiao2025} & Dengue & Weekly/monthly, r
 \end{table*}
 
 % =====================================================================
+\begin{figure*}[!t]
+\centering\includegraphics[width=1.0\textwidth]{fig_method.pdf}
+\caption{Overview of the study. For a held-out year $t$ the weekly counts are hidden; a share model combines what was learned from training years (stage~1) with the known annual total and same-year covariates that contain no case counts (stage~2), the predicted shares are turned into integer counts that sum exactly to the total (stage~4), and the result is scored against the hidden truth. Google Trends (orange) is the proposed covariate; the neighbours' curve is reported only as an upper bound.}
+\label{fig:method}
+\end{figure*}
+
 \section{Problem Formulation}
-Let $y_{mt} = (y_{mt1},\dots,y_{mtS_t})$ be the weekly notified dengue cases of place $m$ in epidemiological year $t$, with $S_t \in \{52,53\}$ weeks, and let $N_{mt}=\sum_s y_{mts}$ be the annual total. In a reconstruction task, $N_{mt}$ is known but $y_{mt}$ is hidden. A model outputs weekly shares $\hat\pi_{mt} \in \Delta^{S_t-1}$ using only $N_{mt}$, information from training years, and covariates of year $t$ that do not contain its weekly case counts. Integer counts are obtained by largest-remainder allocation of $N_{mt}\hat\pi_{mt}$, so they sum to $N_{mt}$ exactly.
+Fig.~\ref{fig:method} summarises the study. Let $y_{mt} = (y_{mt1},\dots,y_{mtS_t})$ be the weekly notified dengue cases of place $m$ in epidemiological year $t$, with $S_t \in \{52,53\}$ weeks, and let $N_{mt}=\sum_s y_{mts}$ be the annual total. In a reconstruction task, $N_{mt}$ is known but $y_{mt}$ is hidden. A model outputs weekly shares $\hat\pi_{mt} \in \Delta^{S_t-1}$ using only $N_{mt}$, information from training years, and covariates of year $t$ that do not contain its weekly case counts. Integer counts are obtained by largest-remainder allocation of $N_{mt}\hat\pi_{mt}$, so they sum to $N_{mt}$ exactly.
 
 The primary metric is the Jensen--Shannon divergence~\cite{lin1991} between true and rebuilt shares $p=y_{mt}/N_{mt}$ and $q=\hat\pi_{mt}$:
 \begin{equation}
@@ -164,34 +178,7 @@ Differences are paired on identical rows and reported as the relative change in 
 % =====================================================================
 \section{Results}
 
-\subsection{Climate does not improve reconstruction (confirmatory)}
-Table~\ref{tab:hyp} gives the pre-specified decisions. Adding weather and ONI left the error unchanged (M1 vs.\ B4s: $+0.1\,\%$; M1 better in 5 of 12 years), so H1 is not supported. Local weather alone gave $-1.3\,\%$, with the municipality interval below zero but not the year interval. Adding ONI made the model worse by 1.4\,\%. Long lags hurt (H2 fails in the wrong direction). The regional contrast pointed the expected way but its year interval included zero (H3). The model does use the weather: the wrong year's weather at test time costs 3.8\,\%, with both intervals above zero. The gain is small, however, and changes sign between years. Results were unchanged with CHIRPS rainfall ($+0.2\,\%$), without the COVID-affected year 2020 ($+0.6\,\%$), and in design C ($-1.8\,\%$, not clear). A richer, separately pre-registered rain specification (wet and dry anomalies, lags to 26 weeks) did not help either ($+0.6$ to $+1.9\,\%$ vs.\ M1). The most useful baseline component was the annual size: B4s improved on B4 by 5.3\,\%, and by 12.9\,\% in epidemic years.
-
-\begin{table}[t]
-\centering
-\caption{Pre-specified climate hypotheses, Brazil, design A (300 municipalities, 2012--2023). Differences in mean JSD.}
-\label{tab:hyp}
-\footnotesize
-\setlength{\tabcolsep}{3pt}
-\begin{tabular}{@{}l l r l l@{}}
-\toprule
-& Contrast & Rel. & 95\,\% CI, years ($\times10^{3}$) & Decision \\
-\midrule
-H1 & M1 $-$ B4s & $+0.1\,\%$ & $[-3.70, +3.96]$ & Not supported \\
-H2 & M1 $-$ M1-short & $+2.1\,\%$ & $[-1.72, +6.75]$ & Not supported \\
-H3 & Gain S+SE $-$ N & -- & $[-4.20, +13.18]$ & Not supported \\
-H4 & Learning curve & -- & -- & Error falls for $k\ge3$ \\
-\midrule
-& M1-noONI $-$ B4s & $-1.3\,\%$ & $[-7.86, +4.59]$ & Not clear \\
-& M1-shufTest $-$ M1 & $+3.8\,\%$ & $[+1.66, +7.88]$ & Clearly worse \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Same-year search interest recovers timing}
-Table~\ref{tab:main} and Fig.~\ref{fig:models} compare all models. S2 (B4s + search) reaches a mean JSD of 0.1039 in design A, 12.7\,\% below B4s. The municipality interval is $[-13.9,-11.6]\,\%$ and the year interval $[-17.9,-8.4]\,\%$. S2 is better in all 12 test years (Fig.~\ref{fig:years}) and has the lower error in 72\,\% of the 3,194 municipality-years. Design C gives the same gain ($-12.8\,\%$, 14 of 14 years). The pure timing shift T1 already helps ($-7.9\,\%$). The search block, which can also change the curve's shape, roughly doubles that gain. In practical units (Fig.~\ref{fig:ecdf}), the mean peak-week error falls from 6.41 to 5.77 weeks and the onset error from 2.99 to 2.57 weeks. The share of municipality-years with the peak placed within two weeks rises from 29\,\% to 38\,\%. Only the state-curve upper bound S1 is lower (0.0971).
-
-\begin{table*}[t]
+\begin{table*}[!t]
 \centering
 \caption{Mean JSD (lower is better) of the main models in Brazil. Design A: expanding window, 12 test years, 3,194 municipality-years; design C: leave one year out, 14 folds. ``vs B4s'': relative change in mean JSD. Peak error in weeks (design A). Design-C values of the INLA rows come from a separate INLA run on the same folds and municipalities.}
 \label{tab:main}
@@ -225,20 +212,41 @@ S3$^\dagger$ & S1 + search & 0.0963 & [0.0912, 0.1018] & $-19.1\,\%$ & 5.41 & 0.
 \raggedright\footnotesize $^\dagger$Upper bound: requires same-year weekly counts of other municipalities, unavailable when a year is truly missing. Noise floor: 0.0152.
 \end{table*}
 
-\begin{figure}[t]
-\centering\includegraphics[width=\columnwidth]{fig1_model_comparison.pdf}
-\caption{Mean JSD of every model in design A with 95\,\% municipality bootstrap intervals. Dashed line: B4s.}
-\label{fig:models}
-\end{figure}
+\subsection{Climate does not improve reconstruction (confirmatory)}
+Table~\ref{tab:hyp} gives the pre-specified decisions. Adding weather and ONI left the error unchanged (M1 vs.\ B4s: $+0.1\,\%$; M1 better in 5 of 12 years), so H1 is not supported. Local weather alone gave $-1.3\,\%$, with the municipality interval below zero but not the year interval. Adding ONI made the model worse by 1.4\,\%. Long lags hurt (H2 fails in the wrong direction). The regional contrast pointed the expected way but its year interval included zero (H3). The model does use the weather: the wrong year's weather at test time costs 3.8\,\%, with both intervals above zero. The gain is small, however, and changes sign between years. Results were unchanged with CHIRPS rainfall ($+0.2\,\%$), without the COVID-affected year 2020 ($+0.6\,\%$), and in design C ($-1.8\,\%$, not clear). A richer, separately pre-registered rain specification (wet and dry anomalies, lags to 26 weeks) did not help either ($+0.6$ to $+1.9\,\%$ vs.\ M1). The most useful baseline component was the annual size: B4s improved on B4 by 5.3\,\%, and by 12.9\,\% in epidemic years.
 
-\begin{figure}[t]
-\centering\includegraphics[width=\columnwidth]{fig2_jsd_by_year.pdf}
+\begin{table}[t]
+\centering
+\caption{Pre-specified climate hypotheses, Brazil, design A (300 municipalities, 2012--2023). Differences in mean JSD.}
+\label{tab:hyp}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l l r l l@{}}
+\toprule
+& Contrast & Rel. & 95\,\% CI, years ($\times10^{3}$) & Decision \\
+\midrule
+H1 & M1 $-$ B4s & $+0.1\,\%$ & $[-3.70, +3.96]$ & Not supported \\
+H2 & M1 $-$ M1-short & $+2.1\,\%$ & $[-1.72, +6.75]$ & Not supported \\
+H3 & Gain S+SE $-$ N & -- & $[-4.20, +13.18]$ & Not supported \\
+H4 & Learning curve & -- & -- & Error falls for $k\ge3$ \\
+\midrule
+& M1-noONI $-$ B4s & $-1.3\,\%$ & $[-7.86, +4.59]$ & Not clear \\
+& M1-shufTest $-$ M1 & $+3.8\,\%$ & $[+1.66, +7.88]$ & Clearly worse \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=0.78\textwidth]{fig2_jsd_by_year.pdf}
 \caption{Mean JSD by test year, design A. The training window grows with the test year.}
 \label{fig:years}
-\end{figure}
+\end{figure*}
 
-\begin{figure*}[t]
-\centering\includegraphics[width=0.8\textwidth]{fig5_peak_onset_ecdf.pdf}
+\subsection{Same-year search interest recovers timing}
+Table~\ref{tab:main} compares all models. S2 (B4s + search) reaches a mean JSD of 0.1039 in design A, 12.7\,\% below B4s. The municipality interval is $[-13.9,-11.6]\,\%$ and the year interval $[-17.9,-8.4]\,\%$. S2 is better in all 12 test years (Fig.~\ref{fig:years}) and has the lower error in 72\,\% of the 3,194 municipality-years. Design C gives the same gain ($-12.8\,\%$, 14 of 14 years). The pure timing shift T1 already helps ($-7.9\,\%$). The search block, which can also change the curve's shape, roughly doubles that gain. In practical units (Fig.~\ref{fig:ecdf}), the mean peak-week error falls from 6.41 to 5.77 weeks and the onset error from 2.99 to 2.57 weeks. The share of municipality-years with the peak placed within two weeks rises from 29\,\% to 38\,\%. Only the state-curve upper bound S1 is lower (0.0971).
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=0.78\textwidth]{fig5_peak_onset_ecdf.pdf}
 \caption{Cumulative distribution of peak-week (left) and onset-week (right) errors in design A. Curves higher and further left are better.}
 \label{fig:ecdf}
 \end{figure*}
@@ -246,13 +254,19 @@ S3$^\dagger$ & S1 + search & 0.0963 & [0.0912, 0.1018] & $-19.1\,\%$ & 5.41 & 0.
 \subsection{Search data also improve the base study's final model}
 Scaled INLA is 5.3\,\% better than B4s in design A, but the year interval includes zero. Adding the same search block lowers INLA's error by a further 5.7\,\% in design A and 7.2\,\% in design C. It is better in all 12 and all 14 test years, and it also lowers the count error and CRPS (design C: CRPS 27.6 to 25.3). Weather on top of INLA + search changes the error by less than 1\,\%. With search data the choice of model matters little: INLA + search is 2.2\,\% (A) and 3.0\,\% (C) above S2, and neither difference is clear across years. INLA has slightly better peak-week errors and better-calibrated intervals (80\,\% coverage 0.80).
 
-\subsection{Learning curve}
-In design B, search data lower the error at every training length from two years on (Fig.~\ref{fig:lc}): by 12.0\,\% with two training years and by 12.0--22.7\,\% for $k=2$--9. All municipality intervals are below zero. Weather is harmful with two training years ($+11.3\,\%$) and helps by about 3\,\% only from $k\ge4$. With a single training year the search model reduces exactly to B4s, because anomalies relative to one year are all zero. The search signal therefore needs only two years of history, which matters for countries with short weekly records.
-
-\begin{figure*}[t]
+\begin{figure*}[!t]
 \centering\includegraphics[width=0.85\textwidth]{fig10_learning_curve_trends.pdf}
 \caption{Learning curve with search data (design B). Left: mean JSD by number of training years $k$. Right: change in mean JSD of S2 vs.\ B4s with 95\,\% municipality intervals; fewer test years remain right of the dotted line.}
 \label{fig:lc}
+\end{figure*}
+
+\subsection{Learning curve}
+In design B, search data lower the error at every training length from two years on (Fig.~\ref{fig:lc}): by 12.0\,\% with two training years and by 12.0--22.7\,\% for $k=2$--9. All municipality intervals are below zero. Weather is harmful with two training years ($+11.3\,\%$) and helps by about 3\,\% only from $k\ge4$. With a single training year the search model reduces exactly to B4s, because anomalies relative to one year are all zero. The search signal therefore needs only two years of history, which matters for countries with short weekly records.
+
+\begin{figure*}[!t]
+\centering\includegraphics[width=0.86\textwidth]{fig4_ablation.pdf}
+\caption{Ablation forest plot: relative change in mean JSD when each component is added, with 95\,\% municipality (dark) and year (grey) bootstrap intervals.}
+\label{fig:abl}
 \end{figure*}
 
 \subsection{Ablation study}
@@ -289,12 +303,6 @@ Wrong-year signals at test only & $+37.2\,\%$ & 0/12 & clearly worse \\
 \bottomrule
 \end{tabular}
 \end{table}
-
-\begin{figure}[t]
-\centering\includegraphics[width=\columnwidth]{fig4_ablation.pdf}
-\caption{Ablation forest plot: relative change in mean JSD when each component is added, with 95\,\% municipality (dark) and year (grey) bootstrap intervals.}
-\label{fig:abl}
-\end{figure}
 
 \subsection{Mexico}
 With seven years and 32 states, Mexico gives the same ranking with smaller gains (design C, Table~\ref{tab:mx}). S2 is 3.1\,\% better than B4s (6 of 7 years, clear). Search lowers scaled INLA's error by 6.9\,\% (7 of 7 years, clear). Weather does not help the DM ($+2.3\,\%$), and ONI again hurts. Plain scaled INLA is slightly worse than B4s here ($+6.5\,\%$, not clear). S2 and INLA + search + weather tie (0.0815). Unlike in Brazil, T1 hurts ($+10.3\,\%$). A region's timing is a poor guide to the timing of one large state, and states that mix several local epidemics blur the search signal.
@@ -363,6 +371,12 @@ S2-wy vs S2 (control) & $+4.9\,\%$ & $[-0.9, +11.3]$ & not confirmed \\
 \end{table}
 
 % =====================================================================
+\begin{figure*}[!t]
+\centering\includegraphics[width=0.78\textwidth]{fig7_gain_by_state.pdf}
+\caption{Change in mean JSD of S2 vs.\ B4s by state (design A), ordered by gain. Blue: states with few searches before 2013.}
+\label{fig:states}
+\end{figure*}
+
 \section{Discussion}
 
 \subsection{Why search data beat climate}
@@ -371,14 +385,8 @@ Weather and ENSO describe conditions that favour transmission, and their \emph{a
 \subsection{Failure cases}
 The search gain is uneven (Fig.~\ref{fig:states}). It is largest in the South and Southeast and smallest in the North (about 2\,\%). S2 is worse than B4s in four of 27 states (Piau\'i, Amap\'a, Acre, Roraima), mostly states with very few searches before 2013. There the series is mostly zeros with isolated spikes, and the national series replaces empty windows. The gain also grows with epidemic size: in small years the search signal is weak. A characteristic failure is a late-December search spike, the start of the next season, which pulls the rebuilt curve towards the end of the year (Fig.~\ref{fig:ex}). Timing is improved, not solved: the mean peak-week error is still 5.8 weeks.
 
-\begin{figure}[t]
-\centering\includegraphics[width=\columnwidth]{fig7_gain_by_state.pdf}
-\caption{Change in mean JSD of S2 vs.\ B4s by state (design A), ordered by gain. Blue: states with few searches before 2013.}
-\label{fig:states}
-\end{figure}
-
-\begin{figure*}[t]
-\centering\includegraphics[width=0.85\textwidth]{fig9_examples.pdf}
+\begin{figure*}[!t]
+\centering\includegraphics[width=0.8\textwidth]{fig9_examples.pdf}
 \caption{True weekly shares (grey) and rebuilt curves for four municipality-years selected by rule: largest gain, median case, largest loss, and largest gain in a low-search state.}
 \label{fig:ex}
 \end{figure*}
