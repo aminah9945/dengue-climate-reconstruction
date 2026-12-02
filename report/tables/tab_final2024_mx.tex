@@ -1,0 +1,25 @@
+\begin{table}[!htb]
+\centering
+\small
+\caption{Final test on 2024, Mexico: one fold (train 2017--2023, test 2024), 30 state-years. Claims were taken from the contrasts that were clear in Mexico design C and fixed in a protocol committed before the run (24 Nov 2026). Change = relative change in mean JSD of model a against model b; a negative change means that model a has less error. Interval: state bootstrap (2{,}000 replicates).}
+\label{tab:final2024mx}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{l>{\raggedright\arraybackslash}p{6.6cm}>{\raggedright\arraybackslash}p{4.0cm}rrrrrrrl}
+\toprule
+ & Claim from Mexico 2017--2023 & Contrast & Design C \% & JSD a & JSD b & 2024 change \% & 95\% CI (states) & a better (\%) & Result \\
+\midrule
+C1 & Google Trends improves the DM & S2 vs B4s & -3.1 & 0.0788 & 0.0857 & -8.0 & [-14.3, -3.3] & 83 & confirmed \\
+C2 & Google Trends improves scaled INLA & INLA-scaled-trends vs INLA-scaled & -6.9 & 0.0852 & 0.0934 & -8.8 & [-12.7, -5.3] & 87 & confirmed \\
+C3 & Upper bound: regional curve & S1 vs B4s & -6.1 & 0.0836 & 0.0857 & -2.5 & [-15.7, +8.9] & 53 & not confirmed \\
+C4 & Upper bound: regional curve + Trends & S3 vs B4s & -7.9 & 0.0769 & 0.0857 & -10.3 & [-24.2, +2.1] & 67 & not confirmed \\
+C5 & A pure timing shift hurts in Mexico & T1 vs B4s & +10.3 & 0.0797 & 0.0857 & -7.1 & [-25.3, +14.4] & 73 & not confirmed \\
+C6 & Weather + ONI hurt on top of S3 & S3C vs S3 & +6.9 & 0.1051 & 0.0769 & +36.6 & [+24.5, +49.9] & 10 & confirmed \\
+C7 & Control (from Brazil): Trends from the wrong year gives no gain & S2-wy vs S2 & -- & 0.0827 & 0.0788 & +4.9 & [-0.9, +11.3] & 40 & not confirmed \\
+\midrule
+-- & Scaled INLA + Trends + weather instead of S2 & INLA-scaled-clim15trends vs S2 & -- & 0.0794 & 0.0788 & +0.7 & [-33.0, +36.7] & 47 & descriptive \\
+-- & Local weather without ONI & M1-noONI vs B4s & -- & 0.0931 & 0.0857 & +8.5 & [-0.3, +18.0] & 40 & descriptive \\
+-- & Local weather on top of Trends & S2C-noONI vs S2 & -- & 0.0878 & 0.0788 & +11.3 & [+2.7, +20.5] & 37 & descriptive \\
+\bottomrule
+\end{tabular}}
+\par\vspace{2pt}\footnotesize C7 (wrong-year control) was added from the Brazil study and has no design-C value. Rows below the rule are descriptive (not claims). With 30 states the intervals are wide.
+\end{table}

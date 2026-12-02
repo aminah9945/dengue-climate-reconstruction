@@ -75,15 +75,20 @@ def timing_rows(design: str) -> pd.DataFrame:
     both = main.merge(s2c, on=key, suffixes=("", "_r"))
     assert np.allclose(both.jsd, both.jsd_r, atol=1e-9), "S2C run does not reproduce the main run"
     m = pd.concat([main, s2c[s2c.model.isin(["S2C", "S2C-noONI"])]], ignore_index=True)
-    if design == "A":
-        # INLA + Google Trends run (design A): its own base fit is kept as "INLA-rerun" so that the Trends
-        # contrasts compare variants of the same INLA run
-        it = pd.read_csv(INLA_TR / "metrics_detail_inla_designA_power_300.csv")
-        it = it[it.model.isin(["INLA-scaled", "INLA-scaled-trends", "INLA-scaled-clim15trends"])].copy()
-        it["model"] = it.model.replace({"INLA-scaled": "INLA-rerun"})
-        keys = set(map(tuple, main[["geocode", "year"]].drop_duplicates().to_numpy()))
-        assert set(map(tuple, it[["geocode", "year"]].drop_duplicates().to_numpy())) == keys
-        m = pd.concat([m, it[[c for c in it.columns if c in m.columns]]], ignore_index=True)
+    # INLA + Google Trends run: its own base fit is kept as "INLA-rerun" so that the Trends contrasts compare
+    # variants of the same INLA run. Design A: Table 1 keeps the first INLA run as "INLA-scaled". Design C: this
+    # is the only INLA run, so its base fit is both "INLA-scaled" and "INLA-rerun".
+    it = pd.read_csv(INLA_TR.parent / f"design{design}_power_300" / f"metrics_detail_inla_design{design}_power_300.csv")
+    it = it[it.model.isin(["INLA-scaled", "INLA-scaled-trends", "INLA-scaled-clim15trends"])].copy()
+    rerun = it[it.model == "INLA-scaled"].assign(model="INLA-rerun")
+    it = pd.concat([it[it.model != "INLA-scaled"], rerun] + ([it[it.model == "INLA-scaled"]] if design == "C" else []),
+                   ignore_index=True)
+    keys = set(map(tuple, main[["geocode", "year"]].drop_duplicates().to_numpy()))
+    assert set(map(tuple, it[["geocode", "year"]].drop_duplicates().to_numpy())) == keys
+    ref = main[main.model == "B4s"].set_index(["geocode", "year"])[["region", "N"]]
+    chk = it.merge(ref.reset_index(), on=["geocode", "year"], suffixes=("", "_ref"))
+    assert (chk.region == chk.region_ref).all() and (chk.N == chk.N_ref).all(), "INLA rows disagree with timing rows"
+    m = pd.concat([m, it[[c for c in it.columns if c in m.columns]]], ignore_index=True)
     m["uf"] = (m.geocode // 100000).map(UF)
     assert m.year.max() <= 2023
     return m
@@ -113,6 +118,19 @@ def paired(w: pd.DataFrame, a: str, b: str, seed=SEED):
 # ---------------------------------------------------------------- helpers
 def pct(x, signed=True):
     return f"{x * 100:+.1f}" if signed else f"{x * 100:.1f}"
+
+
+def mag(x, sign: str):
+    """Size of a relative change for the text, where the direction is written in words ("less"/"more error").
+    Fails if the result has the other direction, so the words around the number cannot become wrong."""
+    assert (x < 0) if sign == "less" else (x > 0), f"expected {sign} error, got {x:+.4f}"
+    return f"{abs(x) * 100:.1f}"
+
+
+def clear_verdict(r) -> str:
+    """'clear' only if both the municipality and the year intervals exclude zero."""
+    ok = all(r[f"rel_hi_{u}"] < 0 or r[f"rel_lo_{u}"] > 0 for u in ("muni", "year"))
+    return "clear" if ok else "not clear"
 
 
 def ci(lo, hi):
@@ -218,8 +236,8 @@ def main():
                 [[esc(c) for c in r] if r != ["--"] else r for r in rows], "llrrrrrrr",
                 "Mean shape error (JSD, lower is better) of every model on design A (expanding window, 12 test years, "
                 "3{,}194 municipality-years) and design C (leave one year out, 14 folds). Negative ``vs B4s'' = less "
-                "error than the B4s baseline. Scaled INLA was run on design A only; onset error is not stored "
-                "for the INLA + Trends run.", "tab:main",
+                "error than the B4s baseline. Scaled INLA with weather only (clim15, clim20) was run on design A "
+                "only; onset error is not stored for the INLA runs.", "tab:main",
                 "Upper-bound rows need the same year's weekly counts of other towns in the state, which a truly "
                 "missing year does not have; they are reported as a ceiling, not as a usable method.")
 
@@ -266,8 +284,26 @@ def main():
         ("Wrong-year state curve (refitted)", "S1-wy", "S1", "timing"),
         ("Wrong-year signals at test only", "S3-wyTest", "S3", "timing"),
     ]
-    pc = pd.read_csv(OFF / "paired_contrasts.csv")
-    pc = pc[(pc.run == "designA_power_300") & (pc.metric == "jsd")]
+    pc_all = pd.read_csv(OFF / "paired_contrasts.csv")
+    pc = pc_all[(pc_all.run == "designA_power_300") & (pc_all.metric == "jsd")]
+    pcC = pc_all[(pc_all.run == "designC_power_300") & (pc_all.metric == "jsd")]
+
+    def design_c(a, b, src):
+        """Same contrast in design C: change and verdict, or '--' when one of the models was not run on C.
+        The official (pre-registered) contrast is used whenever it exists, so a borderline weather contrast is
+        judged by the same bootstrap as hypothesis H1."""
+        q = pcC[(pcC.model_a == a) & (pcC.model_b == b)]
+        if len(q):
+            q = q.iloc[0]
+            rel, lims = q.rel_change, (q.rel_ci_muni_lo, q.rel_ci_muni_hi, q.rel_ci_year_lo, q.rel_ci_year_hi)
+            clear = (lims[1] < 0 or lims[0] > 0) and (lims[3] < 0 or lims[2] > 0)
+        elif a in wC and b in wC:
+            r = paired(wC, a, b)
+            rel, clear = r["rel"], clear_verdict(r) == "clear"
+        else:
+            return "--", "--"
+        return pct(rel), (("clearly better" if rel < 0 else "clearly worse") if clear else "not clear")
+
     arows, fig4 = [], []
     for name, a, b, src in abl:
         if src == "timing":
@@ -294,22 +330,25 @@ def main():
         clear = (not np.isnan(lom)) and (him < 0 or lom > 0) and (hiy < 0 or loy > 0)
         verdict = ("clearly better" if rel < 0 else "clearly worse") if clear else "not clear"
         arows.append([name, esc(f"{a} vs {b}"), f"{ma:.4f}", f"{mb:.4f}", pct(rel),
-                      "--" if np.isnan(lom) else ci(lom, him), ci(loy, hiy), yb, verdict])
+                      "--" if np.isnan(lom) else ci(lom, him), ci(loy, hiy), yb, verdict, *design_c(a, b, src)])
         fig4.append((name, rel, lom, him, loy, hiy))
     block = [0] * 5 + [1] + [2] * 4 + [6] * 3 + [3] * 4 + [4] * 3 + [5] * 3
     assert len(block) == len(abl)
     arows = sep_groups(arows, block)
     write_table("tab_ablation", ["Component changed", "Models", "JSD with", "JSD without", "Change \\%",
-                                 "95\\% CI towns", "95\\% CI years", "Years better", "Verdict"],
+                                 "95\\% CI towns", "95\\% CI years", "Years better", "Verdict", "C: change \\%",
+                                 "C: verdict"],
                 [[esc(c) if k == 0 else c for k, c in enumerate(r)] if r != ["--"] else r for r in arows],
-                "llrrrrrrl",
-                "Ablation study, design A: each row adds, removes or alters one component and reports the paired "
-                "change in mean JSD (negative = the component lowers the error). ``Clearly'' requires both the "
-                "municipality and the year bootstrap intervals to exclude zero.", "tab:ablation",
-                "Scaled INLA vs B4s: per-municipality rows of the first INLA run are not stored, so only the "
-                "year-level interval is given. The INLA + Trends rows compare variants of one later INLA run "
-                "(its base fit agrees with the first run to four decimals). "
-                "Rows 1, 4 and 5 come from the official climate run (same folds and municipalities).")
+                r">{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{4.4cm}rrrrrrlrl",
+                "Ablation study, design A, with the same contrast repeated in design C (leave one year out): each "
+                "row adds, removes or alters one component and reports the paired change in mean JSD (a negative "
+                "change means the component lowers the error). ``Clearly'' requires both the municipality and the "
+                "year bootstrap intervals to exclude zero.", "tab:ablation",
+                "Scaled INLA vs B4s, design A: per-municipality rows of the first INLA run are not stored, so only "
+                "the year-level interval is given. The INLA + Trends rows compare variants of one later INLA run "
+                "(its base fit agrees with the first run to four decimals); in design C there is one INLA run. "
+                "Rows 1, 4 and 5 come from the official climate run (same folds and municipalities). "
+                "--: the model was not run on design C.")
 
     fig, ax = plt.subplots(figsize=(6.4, 5.2))
     yy = np.arange(len(fig4))[::-1]
@@ -335,14 +374,14 @@ def main():
                       pct(rC["rel"]), ci(rC["rel_lo_muni"], rC["rel_hi_muni"]),
                       ci(rC["rel_lo_year"], rC["rel_hi_year"]), f"{rC['years_better']}/{rC['n_years']}"])
         if (a, b) == ("S2", "B4s"):
-            num("trendsGainA", pct(rA["rel"], False).lstrip("-"))
-            num("trendsGainC", pct(rC["rel"], False).lstrip("-"))
+            num("trendsGainA", mag(rA["rel"], "less"))
+            num("trendsGainC", mag(rC["rel"], "less"))
             num("trendsCIyearA", ci(rA["rel_lo_year"], rA["rel_hi_year"]))
             num("trendsCImuniA", ci(rA["rel_lo_muni"], rA["rel_hi_muni"]))
             num("trendsYearsA", f"{rA['years_better']} of {rA['n_years']}")
             num("trendsYearsC", f"{rC['years_better']} of {rC['n_years']}")
         if (a, b) == ("S2C-noONI", "S2"):
-            num("weatherOnTrendsA", pct(rA["rel"]))
+            num("weatherOnTrendsA", mag(rA["rel"], "more"))
             num("weatherOnTrendsYearsA", f"{rA['years_better']} of {rA['n_years']}")
     write_table("tab_contrasts", ["Contrast", "A: \\%", "A: CI towns", "A: CI years", "A: years", "C: \\%",
                                   "C: CI towns", "C: CI years", "C: years"], krows, "lrrrrrrrr",
@@ -449,11 +488,11 @@ def main():
                 "$k \\ge 10$: fewer test years remain, so these rows are not comparable with the others.", "tab:lc",
                 "Year-bootstrap intervals are not given: at most three test years per row.")
     main_k = curve[(curve.k >= 2) & (curve.k <= 9)]
-    num("lcGainMin", pct(main_k.rel.max(), False).lstrip("-"))
-    num("lcGainMax", pct(main_k.rel.min(), False).lstrip("-"))
-    num("lcGainTwo", pct(curve[curve.k == 2].rel.iloc[0], False).lstrip("-"))
-    num("lcWeatherTwo", pct(curve[curve.k == 2]["M1-noONI"].iloc[0] / curve[curve.k == 2].B4s.iloc[0] - 1))
-    num("lcWeatherOnTrendsTwo", pct(curve[curve.k == 2]["S2C-noONI"].iloc[0] / curve[curve.k == 2].S2.iloc[0] - 1))
+    num("lcGainMin", mag(main_k.rel.max(), "less"))
+    num("lcGainMax", mag(main_k.rel.min(), "less"))
+    num("lcGainTwo", mag(curve[curve.k == 2].rel.iloc[0], "less"))
+    num("lcWeatherTwo", mag(curve[curve.k == 2]["M1-noONI"].iloc[0] / curve[curve.k == 2].B4s.iloc[0] - 1, "more"))
+    num("lcWeatherOnTrendsTwo", mag(curve[curve.k == 2]["S2C-noONI"].iloc[0] / curve[curve.k == 2].S2.iloc[0] - 1, "more"))
     fig, axs = plt.subplots(1, 2, figsize=(7.0, 3.0), gridspec_kw={"width_ratios": [1.25, 1], "wspace": 0.35})
     cm = curve[curve.k <= 9]
     for mdl, c, lab in (("B1", "#b9bec7", "B1 seasonal"), ("B4s", COL["base"], "B4s"),
@@ -561,22 +600,47 @@ def main():
     # ---- in-text numbers
     num("nRows", f"{len(wA):,}".replace(",", "{,}"))
     num("nRowsC", f"{len(wC):,}".replace(",", "{,}"))
-    num("inlaGainA", pct(inla.loc["INLA-scaled", "jsd"] / b4s_A - 1, False).lstrip("-"))
-    num("trendsVsInla", pct(wA.S2.mean() / inla.loc["INLA-scaled", "jsd"] - 1, False).lstrip("-"))
-    num("weatherGainA", pct(wA["M1-noONI"].mean() / b4s_A - 1, False).lstrip("-"))
+    num("inlaGainA", mag(inla.loc["INLA-scaled", "jsd"] / b4s_A - 1, "less"))
+    num("trendsVsInla", mag(wA.S2.mean() / inla.loc["INLA-scaled", "jsd"] - 1, "less"))
+    num("weatherGainA", mag(wA["M1-noONI"].mean() / b4s_A - 1, "less"))
     # INLA + Google Trends (design A)
     r_it = paired(wA, "INLA-scaled-trends", "INLA-rerun")
-    num("inlaTrendsGain", pct(r_it["rel"], False).lstrip("-"))
+    num("inlaTrendsGain", mag(r_it["rel"], "less"))
     num("inlaTrendsYears", f"{r_it['years_better']} of {r_it['n_years']}")
     r_s2 = paired(wA, "INLA-scaled-trends", "S2")
-    num("inlaTrendsVsSTwo", pct(r_s2["rel"], False).lstrip("-"))
+    num("inlaTrendsVsSTwo", mag(r_s2["rel"], "more"))
     num("inlaTrendsVsSTwoCImuni", ci(r_s2["rel_lo_muni"], r_s2["rel_hi_muni"]))
     num("inlaTrendsVsSTwoCIyear", ci(r_s2["rel_lo_year"], r_s2["rel_hi_year"]))
     num("inlaTrendsVsSTwoYears", f"{r_s2['years_better']} of {r_s2['n_years']}")
-    num("inlaTrendsClimVsSTwo", pct(wA["INLA-scaled-clim15trends"].mean() / wA.S2.mean() - 1, False).lstrip("-"))
+    num("inlaTrendsClimVsSTwo", mag(wA["INLA-scaled-clim15trends"].mean() / wA.S2.mean() - 1, "more"))
     num("peakInlaTrendsClim", f"{pA['INLA-scaled-clim15trends'].mean():.2f}")
     early = wA[wA.year <= 2015].groupby("year")
     num("inlaTrendsEarlyYears", str(int((early["INLA-scaled-trends"].mean() < early.S2.mean()).sum())))
+    # scaled INLA in design C (leave one year out; one INLA run with base, Trends and Trends + weather)
+    for mdl, tg in (("INLA-scaled", "Inla"), ("INLA-scaled-trends", "InlaTrends"),
+                    ("INLA-scaled-clim15trends", "InlaTrendsClim"), ("S2", "Trends"), ("B4s", "Base")):
+        num(f"jsd{tg}C", f"{wC[mdl].mean():.4f}")
+    r = paired(wC, "INLA-scaled", "B4s")
+    num("inlaGainC", mag(r["rel"], "less"))
+    num("inlaYearsC", f"{r['years_better']} of {r['n_years']}")
+    num("inlaVerdictC", clear_verdict(r))
+    r = paired(wC, "INLA-scaled-trends", "INLA-scaled")
+    num("inlaTrendsGainC", mag(r["rel"], "less"))
+    num("inlaTrendsYearsC", f"{r['years_better']} of {r['n_years']}")
+    num("inlaTrendsVerdictC", clear_verdict(r))
+    r = paired(wC, "INLA-scaled-trends", "S2")
+    num("inlaTrendsVsSTwoC", mag(r["rel"], "more"))
+    num("inlaTrendsVsSTwoCIyearC", ci(r["rel_lo_year"], r["rel_hi_year"]))
+    num("inlaTrendsVsSTwoCImuniC", ci(r["rel_lo_muni"], r["rel_hi_muni"]))
+    num("inlaTrendsVsSTwoYearsC", f"{r['years_better']} of {r['n_years']}")
+    num("inlaTrendsVsSTwoVerdictC", clear_verdict(r))
+    r = paired(wC, "INLA-scaled-clim15trends", "S2")
+    num("inlaTrendsClimVsSTwoC", mag(r["rel"], "more"))
+    num("inlaTrendsClimVsSTwoVerdictC", clear_verdict(r))
+    r = paired(wC, "INLA-scaled-clim15trends", "INLA-scaled-trends")
+    num("inlaClimOnTrendsC", f"{abs(r['rel']) * 100:.1f}")
+    num("inlaClimOnTrendsDirC", "less" if r["rel"] < 0 else "more")
+    num("inlaClimOnTrendsVerdictC", clear_verdict(r))
     (OUT / "numbers.tex").write_text("% generated by scripts/make_results_report.py -- do not edit\n" +
                                      "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in sorted(NUM.items())))
     print(f"wrote {len(list(FIG.glob('*.pdf')))} figures, {len(list(TAB.glob('*.tex')))} tables, "

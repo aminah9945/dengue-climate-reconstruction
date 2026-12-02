@@ -1,0 +1,27 @@
+\begin{table}[!htb]
+\centering
+\small
+\caption{Final test on 2024, Brazil: one fold (train 2010--2023, test 2024), 300 municipality-years. Claims and rules were fixed in a protocol committed before the run (24 Nov 2026). Change = relative change in mean JSD of model a against model b; a negative change means that model a has less error. Interval: municipality bootstrap (2{,}000 replicates); a single test year gives no year interval. ``a better'' = share of municipalities in which model a has the lower JSD.}
+\label{tab:final2024}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{l>{\raggedright\arraybackslash}p{5.4cm}>{\raggedright\arraybackslash}p{3.8cm}rrrrrrl}
+\toprule
+ & Claim from 2010--2023 & Contrast & JSD a & JSD b & Change \% & 95\% CI (towns) & a better (\%) & Result \\
+\midrule
+H1 & Climate beats the baseline (pre-registered) & M1 vs B4s & 0.0766 & 0.0785 & -2.4 & [-4.6, -0.1] & 51 & M1 better \\
+C1 & Google Trends improves the DM & S2 vs B4s & 0.0635 & 0.0785 & -19.0 & [-23.9, -14.2] & 73 & confirmed \\
+C2 & Google Trends improves scaled INLA & INLA-scaled-trends vs INLA-scaled & 0.0718 & 0.0844 & -14.9 & [-16.6, -13.3] & 87 & confirmed \\
+C3 & Weather adds nothing on top of Trends & S2C-noONI vs S2 & 0.0642 & 0.0635 & +1.0 & [-0.4, +2.3] & 50 & confirmed \\
+C4 & ONI makes the climate model worse & M1 vs M1-noONI & 0.0766 & 0.0768 & -0.2 & [-1.5, +1.2] & 50 & not confirmed \\
+C5 & Annual-size terms help & B4s vs B4 & 0.0785 & 0.0998 & -21.3 & [-25.7, -16.7] & 67 & confirmed \\
+C6 & Same-year timing beats the fixed shape & T1 vs B4s & 0.0692 & 0.0785 & -11.9 & [-15.6, -7.9] & 66 & confirmed \\
+C7 & The gain comes from the right year (control) & S2-wy vs S2 & 0.0786 & 0.0635 & +23.6 & [+17.8, +29.8] & 27 & confirmed \\
+C8 & Upper bound: state curve & S1 vs B4s & 0.0592 & 0.0785 & -24.5 & [-29.1, -20.1] & 82 & confirmed \\
+\midrule
+-- & Scaled INLA instead of B4s & INLA-scaled vs B4s & 0.0844 & 0.0785 & +7.5 & [+0.4, +14.1] & 45 & descriptive \\
+-- & Local weather without ONI & M1-noONI vs B4s & 0.0768 & 0.0785 & -2.2 & [-4.0, -0.5] & 57 & descriptive \\
+-- & Scaled INLA + Trends instead of S2 & INLA-scaled-trends vs S2 & 0.0718 & 0.0635 & +13.0 & [+4.9, +21.1] & 40 & descriptive \\
+\bottomrule
+\end{tabular}}
+\par\vspace{2pt}\footnotesize H1 is the pre-registered climate hypothesis: it was already not supported on 2010--2023, so 2024 is reported as a sign check only. Rows below the rule are descriptive (not claims).
+\end{table}
